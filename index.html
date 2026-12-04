@@ -401,7 +401,7 @@ md-filter-chip[selected]:active{--md-filter-chip-selected-container-color:var(--
           <md-select-option value="bg"><div slot="headline">Jako tło (mysz przechodzi dalej)</div></md-select-option>
         </md-outlined-select>
       </div>
-      <label class="tfield" id="exBaseRow"><span>Adres folderu na serwerze (gdzie wgrasz pliki z paczki)</span><input id="exBase" type="url" spellcheck="false" autocomplete="off" placeholder="https://twojastrona.pl/stanczyk/"><small class="sec-note">Puste pole = pliki w tym samym folderze co strona. Kod do wklejenia jest krótki (mieści się m.in. w limicie Webflow), a jeden odtwarzacz obsłuży wszystkie animacje na stronie.</small></label>
+      <label class="tfield" id="exBaseRow"><span>Adres folderu na serwerze (gdzie wgrasz pliki z paczki)</span><input id="exBase" type="url" spellcheck="false" autocomplete="off" placeholder="https://twojastrona.pl/stanczyk/"><small class="sec-note">Puste pole = pliki w tym samym folderze co strona. Kod do wklejenia jest krótki, a jeden odtwarzacz obsłuży wszystkie animacje na stronie.</small></label>
       <div id="exDriveRow" class="dopts">
         <md-outlined-select id="exDrive" label="Zmiana elementów sekwencji">
           <md-select-option value="auto"><div slot="headline">Po czasie</div></md-select-option>
@@ -2481,11 +2481,11 @@ addPropertyControls(Stanczyk, {
 function driveHelp(drive, n, sel){
   if (drive === 'sections' && sel && sel.length) return `<!-- ${L(`Zmiana elementów przy przewijaniu: element zmienia się, gdy sekcja dochodzi do środka ekranu (także przy przewijaniu w górę).
 ${sel.map((q, i) => `  ${i < n ? 'element ' + (i + 1) : '(nadmiarowa)'} ← ${q}`).join('\n')}
-  Nadaj sekcjom te ID albo klasy: WordPress — „Kotwica HTML” w ustawieniach bloku, Webflow i Framer — ID sekcji.
+  Nadaj sekcjom te ID albo klasy (w kreatorach stron: pole ID / kotwica w ustawieniach sekcji).
   Kod wklej bezpośrednio do strony (blok HTML / Custom Code), nie w ramkę iframe — z ramki animacja nie widzi sekcji.
   Ze skryptu: document.querySelector('.stanczyk').stanczyk.setSections(['#a', '#b']) · .goTo(2) · .refresh() · zdarzenie stanczyk:change.`, `Change items while scrolling: the item changes when a section reaches the middle of the screen (also when scrolling up).
 ${sel.map((q, i) => `  ${i < n ? 'item ' + (i + 1) : '(extra)'} ← ${q}`).join('\n')}
-  Give your sections these IDs or classes: WordPress — “HTML anchor” in block settings, Webflow and Framer — section ID.
+  Give your sections these IDs or classes (in site builders: the ID / anchor field in the section settings).
   Paste the code directly into the page (HTML block / Custom Code), not in an iframe — from a frame the animation cannot see the sections.
   From a script: document.querySelector('.stanczyk').stanczyk.setSections(['#a', '#b']) · .goTo(2) · .refresh() · stanczyk:change event.`)} -->\n`;
   if (drive === 'sections') return `<!-- ${L(`Zmiana elementów przy przewijaniu: oznacz sekcje strony atrybutem data-stanczyk-step z numerem elementu (1–${n}), np.
@@ -2580,6 +2580,8 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 // Archiwum ZIP bez kompresji (obrazy JPG i tak są skompresowane) — bez zewnętrznych bibliotek
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+// skrót zawartości w nazwach plików paczki: animacje wgrane do jednego folderu nie nadpisują sobie obrazów
+const hex8 = b => crc32(b).toString(16).padStart(8, '0');
 function makeZip(files){
   const enc = new TextEncoder(), parts = [], central = []; let off = 0;
   const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
@@ -2606,18 +2608,18 @@ async function buildPackage(o){
   for (const [i, it] of items.entries()) {
     const nr = String(i + 1).padStart(2, '0');
     if (it.type === '3d') { const single = it === src, P = single ? S : it.p3, mo = single ? m3model : it.model; let model = null;
-      if (P.m3shape === 'model' && mo) { const fn = `stanczyk-model-${nr}.${mo.ext}`; files.push({name:fn, data:dataURLBytes(mo.data)}); model = {ext:mo.ext, data:base + fn}; }
+      if (P.m3shape === 'model' && mo) { const bytes = dataURLBytes(mo.data), fn = `stanczyk-model-${nr}-${hex8(bytes)}.${mo.ext}`; files.push({name:fn, data:bytes}); model = {ext:mo.ext, data:base + fn}; }
       images.push({k:'3d', w:it.w, h:it.h, p:it.pos || {x:0, y:0, z:1}, p3:single ? null : {...it.p3}, model}); continue; }
     const k = Math.min(1, o.imgMax / Math.max(it.w, it.h)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(it.w * k)); c.height = Math.max(1, Math.round(it.h * k)); c.getContext('2d').drawImage(it.el, 0, 0, c.width, c.height);
-    const fn = `stanczyk-obraz-${nr}.jpg`; files.push({name:fn, data:await canvasJPEG(c)}); images.push({u:base + fn, p:it.pos || {x:0, y:0, z:1}});
+    const bytes = await canvasJPEG(c), fn = `stanczyk-obraz-${nr}-${hex8(bytes)}.jpg`; files.push({name:fn, data:bytes}); images.push({u:base + fn, p:it.pos || {x:0, y:0, z:1}});
   }
   const m3 = images.some(d => d.k === '3d');
   const s = {...S, res:o.res, seqOn:images.length >= 2}, drive = images.length >= 2 ? o.drive : 'auto';
   s.seqMode = drive === 'auto' ? 'auto' : 'trigger'; s.mouse = o.mouse ? (S.mouse === 'off' ? 'repel' : S.mouse) : 'off';
   const bgMode = o.embed === 'bg', sel = drive === 'sections' ? normSel(o.sections).list : [];
   const cfg = {format:PLAYER_FORMAT, S:s, W, H, images, drive:{mode:drive, sel}, fill:bgMode, demo:DEMO, alt:tr(images.length >= 2 ? `Animacja: sekwencja, ${photos(images.length)}` : 'Animacja z kropek')};
-  const json = JSON.stringify(cfg).replace(/<\//g, '<\\/');
+  const json = JSON.stringify(cfg).replace(/<\//g, '<\\/'), id = hex8(new TextEncoder().encode(json));
   const playerSrc = base + 'stanczyk-player.js';
   files.unshift({name:'stanczyk-player.js', data:playerScript()});
   if (m3) files.splice(1, 0, {name:'stanczyk-3d.js', data:`/*! Stańczyk — biblioteka 3D: three.js (MIT) i krój Droid Sans (Apache-2.0) */\nwindow.STANCZYK3D_LIB = ${window.STANCZYK3D_LIB.toString()};\n`});
@@ -2629,19 +2631,19 @@ async function buildPackage(o){
   const snippet = `<!-- ${head} -->\n${driveHelp(drive, images.length, sel)}<div class="stanczyk" data-stanczyk-player data-stanczyk-name="stanczyk"${bgMode ? ' aria-hidden="true"' : ''} style="${style}">\n<script type="application/json">${json}</` + `script>\n</div>\n<script src="${playerSrc}" defer></` + `script>`;
   // przykład działa od razu po rozpakowaniu (względne ścieżki)
   const local = base ? snippet.split(base).join('') : snippet;
-  files.push({name:'przyklad.html', data:`<!doctype html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${tr('Stańczyk — animacja')}</title>\n<style>html,body{margin:0;background:${S.bg}}main{max-width:1080px;margin:0 auto${bgMode ? ';position:relative;height:100vh' : ''}}</style>\n</head>\n<body>\n<main>\n${local}\n</main>\n</body>\n</html>\n`});
-  files.push({name:L('INSTRUKCJA.txt', 'README.txt'), data:L(
+  const example = `${L('przyklad', 'example')}-${id}.html`;
+  files.push({name:example, data:`<!doctype html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${tr('Stańczyk — animacja')}</title>\n<style>html,body{margin:0;background:${S.bg}}main{max-width:1080px;margin:0 auto${bgMode ? ';position:relative;height:100vh' : ''}}</style>\n</head>\n<body>\n<main>\n${local}\n</main>\n</body>\n</html>\n`});
+  files.push({name:`${L('INSTRUKCJA', 'README')}-${id}.txt`, data:L(
 `Stańczyk — animacja na stronę
 
 1. Wgraj wszystkie pliki z tej paczki ${base ? 'pod adres: ' + base : 'do jednego folderu na serwerze strony'}.
-   WordPress: Media → Dodaj (albo przez FTP do wp-content/uploads/stanczyk/). Webflow: obrazy jako Assets, a pliki .js na własny serwer albo CDN.
 2. Wklej kod z okna „Kod na stronę” w miejscu strony, gdzie ma być animacja (blok HTML / Custom Code / Embed).
    Kod musi trafić bezpośrednio do strony — w ramce (iframe) animacja nie widzi sekcji strony ani nie przepuszcza myszy.
 3. Kilka animacji na jednej stronie: wklej kolejne bloki <div class="stanczyk" …>; linijka <script src=".../stanczyk-player.js"> wystarczy raz.
 
 Pliki:
-${files.map(f => '  ' + f.name).join('\n')}
-  przyklad.html — strona testowa (otwórz po rozpakowaniu)
+${files.filter(f => f.name !== example).map(f => '  ' + f.name).join('\n')}
+  ${example} — strona testowa (otwórz po rozpakowaniu)
 
 Odtwarzacz: GPL-3.0, https://github.com/raghald/stanczyk
 `,
@@ -2653,8 +2655,8 @@ Odtwarzacz: GPL-3.0, https://github.com/raghald/stanczyk
 3. Several animations on one page: paste more <div class="stanczyk" …> blocks; the <script src=".../stanczyk-player.js"> line is needed once.
 
 Files:
-${files.map(f => '  ' + f.name).join('\n')}
-  przyklad.html — test page (open after unzipping)
+${files.filter(f => f.name !== example).map(f => '  ' + f.name).join('\n')}
+  ${example} — test page (open after unzipping)
 
 Player: GPL-3.0, https://github.com/raghald/stanczyk
 `)});
